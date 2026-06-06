@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum NoteType {
+  NOTE
+  LINK
+  JOURNAL
+  TOPIC
+}
+
+enum Category {
+  CS_FUNDAMENTALS
+  TECHNOLOGY
+  DAILY_JOURNAL
+  GENERAL
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  title     String
+  content   String?
+  type      NoteType @default(NOTE)
+  category  Category @default(GENERAL)
+  url       String?
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tags NotesOnTags[]
+
+  @@index([type])
+  @@index([category])
+  @@index([createdAt])
+}
+
+model Tag {
+  id    String        @id @default(cuid())
+  name  String        @unique
+  notes NotesOnTags[]
+}
+
+model NotesOnTags {
+  note   Note   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  noteId String
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId  String
+
+  @@id([noteId, tagId])
+}

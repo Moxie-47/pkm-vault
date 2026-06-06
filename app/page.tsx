@@ -1,65 +1,103 @@
-import Image from "next/image";
+import { Suspense } from 'react'
+import { prisma } from '@/lib/prisma'
+import SearchBar from '@/components/SearchBar'
+import NoteCard from '@/components/NoteCard'
 
-export default function Home() {
+type SearchParams = Promise<{ q?: string; type?: string; category?: string }>
+
+async function getNotes(q?: string, type?: string, category?: string) {
+  return prisma.note.findMany({
+    where: {
+      ...(q
+        ? {
+            OR: [
+              { title: { contains: q, mode: 'insensitive' } },
+              { content: { contains: q, mode: 'insensitive' } },
+              {
+                tags: {
+                  some: { tag: { name: { contains: q, mode: 'insensitive' } } },
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(type ? { type: type as never } : {}),
+      ...(category ? { category: category as never } : {}),
+    },
+    include: { tags: { include: { tag: true } } },
+    orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }],
+    take: 100,
+  })
+}
+
+export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
+  const { q, type, category } = await searchParams
+  const notes = await getNotes(q, type, category)
+
+  const pinned = notes.filter((n) => n.pinned && !q)
+  const rest = notes.filter((n) => !n.pinned || !!q)
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="max-w-6xl mx-auto px-6 py-10 flex flex-col gap-10">
+      <div className="flex flex-col gap-6 items-center text-center">
+        {!q && (
+          <div className="flex flex-col gap-2">
+            <h1 className="text-3xl font-bold tracking-tight" style={{ color: 'var(--text)' }}>
+              Your Knowledge Vault
+            </h1>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>
+              Notes · Topics · Links · Journal — all in one place
+            </p>
+          </div>
+        )}
+        <Suspense>
+          <SearchBar initialQuery={q} />
+        </Suspense>
+      </div>
+
+      {q && (
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          {notes.length} result{notes.length !== 1 ? 's' : ''} for{' '}
+          <span style={{ color: 'var(--accent)' }}>&ldquo;{q}&rdquo;</span>
+        </p>
+      )}
+
+      {!q && pinned.length > 0 && (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--muted)' }}>
+            Pinned
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pinned.map((note) => (
+              <NoteCard key={note.id} note={note as never} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {rest.length > 0 ? (
+        <section className="flex flex-col gap-4">
+          {!q && (
+            <h2 className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--muted)' }}>
+              Recent
+            </h2>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {rest.map((note) => (
+              <NoteCard key={note.id} note={note as never} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <div className="flex flex-col items-center gap-3 py-20 text-center">
+          <p className="text-4xl">📭</p>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            {q
+              ? 'No results found. Try a different query.'
+              : 'No entries yet. Hit "New Entry" to get started.'}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
-  );
+  )
 }
